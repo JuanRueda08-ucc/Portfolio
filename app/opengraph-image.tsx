@@ -7,15 +7,15 @@ export const alt = `${profile.displayName} — ${profile.role}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-/** JPEG copies of the photo and JR logo (Satori can't decode WebP). */
+/** JPEG copy of the JR logo (Satori can't decode WebP). */
 async function dataUri(file: string) {
   const buf = await readFile(join(process.cwd(), "app/og", file));
   return `data:image/jpeg;base64,${buf.toString("base64")}`;
 }
 
-/** Social preview card generated at build time: text + photo on the left, JR logo on the right. */
+/** Social preview card generated at build time: text on the left, JR logo on the right. */
 export default async function OpengraphImage() {
-  const [photo, logo] = await Promise.all([dataUri("me.jpg"), dataUri("logo-jr.jpg")]);
+  const logo = await dataUri("logo-jr.jpg");
 
   return new ImageResponse(
     (
@@ -35,14 +35,7 @@ export default async function OpengraphImage() {
         }}
       >
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%", maxWidth: 720 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
-            <img
-              src={photo}
-              width={112}
-              height={112}
-              alt=""
-              style={{ borderRadius: 999, border: "4px solid #c06dff" }}
-            />
+          <div style={{ display: "flex", alignItems: "center" }}>
             <div style={{ display: "flex", fontSize: 26, letterSpacing: 4, color: "#c4a1ff", textTransform: "uppercase" }}>
               {profile.city} · Portfolio
             </div>
