@@ -62,7 +62,7 @@ Gotchas found so far:
 - `MeshTransmissionMaterial`, `Environment` and other PBR-heavy materials take ~1–2 s to compile on Windows (ANGLE → D3D) and freeze the first frame. If you use them, warm up with `gl.compileAsync` (see `<Warmup>`) and keep a light fallback for phones. To find such stalls: `npx lighthouse … --save-assets`, then look for a long `FireAnimationFrame` overlapping a long `GPUTask` in the trace.
 - React Compiler lint (`react-hooks/immutability`) forbids mutating values returned by hooks (e.g. a `useMemo` material's uniforms) inside `useFrame`; mutate through a mesh ref instead (see `GridBackground`).
 - Lab windows: only bump a window's z-index when it isn't already on top; the custom cursor lives on z 9999. (Bumping on every click once pushed windows above the cursor and "hid" it.)
-- Turbopack dev sometimes keeps a stale CSS chunk after big `globals.css` edits (view-transition rules didn't appear). Verify CSS-heavy changes with `npm run build` + the `portfolio-prod` preview.
+- Turbopack dev sometimes keeps a stale CSS chunk after big `globals.css` edits (view-transition rules didn't appear). Verify CSS-heavy changes with `npm run build` + the `portfolio-prod` preview. The stale CSS survives a dev-server restart (persistent cache in `.next/dev`): if new Tailwind classes are missing from `document.styleSheets`, stop the dev server, delete `.next/dev` and start it again.
 - `setPointerCapture` can throw (synthetic events); wrap it in try/catch so drawing logic still runs.
 - Don't use ScrollTrigger `snap` — it fights Lenis and can jump the page back.
 - `scale`/`rotate` share `transform-origin`. When an element rotates around a far-away origin (arc carousel), apply `scale` on an inner element.
