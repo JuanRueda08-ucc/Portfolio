@@ -16,7 +16,9 @@ const FRAG = `#version 300 es
 precision highp float;
 uniform float uTime;
 uniform vec2 uRes;    // canvas size in px
-uniform vec2 uMouse;  // px, y up; negative when outside
+uniform vec2 uMouse;  // px, y up
+uniform float uPower; // 0..1: how much the cursor glow shows (eased in/out on the JS side)
+uniform float uRadius; // glow radius in px
 uniform vec3 uInk, uDeep, uViolet, uBright; // theme colors (lib/theme.ts)
 out vec4 outColor;
 
@@ -43,7 +45,7 @@ void main() {
   // Terrain: drifting noise must beat a threshold that rises with height.
   float n = fbm(id * 0.075 + vec2(uTime * 0.05, uTime * 0.015));
   float m = length(uMouse - center);
-  float near = uMouse.x < 0.0 ? 0.0 : exp(-m * m / (2.0 * 150.0 * 150.0));
+  float near = uPower * exp(-m * m / (2.0 * uRadius * uRadius));
   float threshold = mix(0.22, 0.85, pow(y, 0.8)) - near * 0.45;
   float on = smoothstep(threshold, threshold + 0.06, n);
 
@@ -102,6 +104,8 @@ export default function PixelField({ className = "" }: { className?: string }) {
     const uTime = gl.getUniformLocation(program, "uTime");
     const uRes = gl.getUniformLocation(program, "uRes");
     const uMouse = gl.getUniformLocation(program, "uMouse");
+    const uPower = gl.getUniformLocation(program, "uPower");
+    const uRadius = gl.getUniformLocation(program, "uRadius");
     const uColors = (["uInk", "uDeep", "uViolet", "uBright"] as const).map((n) => gl.getUniformLocation(program, n));
     let palette: [number, number, number][] = [];
     const readPalette = () => {
@@ -111,7 +115,10 @@ export default function PixelField({ className = "" }: { className?: string }) {
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    const mouse = { x: -1, y: -1, tx: -1, ty: -1 };
+    // Glow position (px, y up) and strength; t* are the targets the pointer sets.
+    const mouse = { x: 0, y: 0, tx: 0, ty: 0, power: 0, tpower: 0 };
+    /** Distance (CSS px) the pointer must travel into the canvas before the glow is at full strength. */
+    const EDGE = 70;
     let raf = 0;
     let visible = false;
     const start = performance.now();
@@ -125,16 +132,20 @@ export default function PixelField({ className = "" }: { className?: string }) {
     };
 
     const draw = (t: number) => {
-      // Ease the glow toward the pointer.
-      if (mouse.tx < 0) {
-        mouse.x = -1;
+      // Ease the glow toward the pointer, and fade it in/out instead of switching it.
+      if (mouse.power < 0.01 && mouse.tpower > 0) {
+        mouse.x = mouse.tx; // appear where the pointer is, not where it left
+        mouse.y = mouse.ty;
       } else {
-        mouse.x = mouse.x < 0 ? mouse.tx : mouse.x + (mouse.tx - mouse.x) * 0.12;
-        mouse.y = mouse.y < 0 ? mouse.ty : mouse.y + (mouse.ty - mouse.y) * 0.12;
+        mouse.x += (mouse.tx - mouse.x) * 0.12;
+        mouse.y += (mouse.ty - mouse.y) * 0.12;
       }
+      mouse.power += (mouse.tpower - mouse.power) * 0.08;
       gl.uniform1f(uTime, t);
       gl.uniform2f(uRes, cvs.width, cvs.height);
       gl.uniform2f(uMouse, mouse.x, mouse.y);
+      gl.uniform1f(uPower, mouse.power);
+      gl.uniform1f(uRadius, 95 * dpr);
       palette.forEach((c, i) => gl.uniform3f(uColors[i], c[0], c[1], c[2]));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
@@ -148,9 +159,14 @@ export default function PixelField({ className = "" }: { className?: string }) {
       const r = cvs.getBoundingClientRect();
       const x = e.clientX - r.left;
       const y = e.clientY - r.top;
-      const inside = x >= 0 && y >= -80 && x <= r.width && y <= r.height;
-      mouse.tx = inside ? x * dpr : -1;
-      mouse.ty = inside ? (r.height - y) * dpr : -1;
+      // Only react once the pointer is really over the terrain (not above it),
+      // ramping up over the first EDGE px so it doesn't fire the moment you get near.
+      const inside = x >= 0 && y >= 0 && x <= r.width && y <= r.height;
+      mouse.tpower = inside ? Math.min(1, y / EDGE) : 0;
+      if (inside) {
+        mouse.tx = x * dpr;
+        mouse.ty = (r.height - y) * dpr;
+      }
     };
 
     readPalette();
@@ -159,7 +175,9 @@ export default function PixelField({ className = "" }: { className?: string }) {
     ro.observe(cvs);
     const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
     io.observe(cvs);
+    const onLeave = () => (mouse.tpower = 0);
     window.addEventListener("pointermove", onMove);
+    document.documentElement.addEventListener("pointerleave", onLeave);
     if (!reduce) raf = requestAnimationFrame(loop);
 
     return () => {
@@ -167,6 +185,7 @@ export default function PixelField({ className = "" }: { className?: string }) {
       ro.disconnect();
       io.disconnect();
       window.removeEventListener("pointermove", onMove);
+      document.documentElement.removeEventListener("pointerleave", onLeave);
       stopTheme();
       gl.deleteBuffer(buf);
       gl.deleteProgram(program);
