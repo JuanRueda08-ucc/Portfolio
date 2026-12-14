@@ -3,7 +3,7 @@
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Project } from "@/data/types";
 import { useT } from "@/lib/i18n";
 import ProjectMedia from "./ProjectMedia";
@@ -38,7 +38,42 @@ export default function ArcCarousel({ projects }: { projects: Project[] }) {
   const n = projects.length;
   const current = projects[active];
   const size = useSyncExternalStore(subscribe, getSize, () => "lg" as const);
-  const { radius: RADIUS, step: STEP, w: CARD_W, h: CARD_H, top: TOP, lift, details } = GEO[size];
+  const { radius: RADIUS, step: STEP, w: CARD_W, h: CARD_H, top, lift, details } = GEO[size];
+  // The centered card never rises over the heading: --head is the heading's bottom edge
+  // (it wraps to two lines on narrow phones, and in Spanish).
+  const TOP = `max(${top}, var(--head, 0px) + ${Math.round((CARD_H * lift) / 2) + 20}px)`;
+  const stage = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const desc = useRef<HTMLParagraphElement>(null);
+
+  // Keep --head current, and clamp the description to whole lines that fit between
+  // the title and the tags, so the buttons stay on screen and no line is cut in half.
+  useLayoutEffect(() => {
+    const fit = () => {
+      if (head.current && stage.current) {
+        stage.current.style.setProperty("--head", `${head.current.offsetTop + head.current.offsetHeight}px`);
+      }
+      const b = box.current;
+      const p = desc.current;
+      if (!b || !p) return;
+      const cs = getComputedStyle(b);
+      let free = b.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      for (const el of Array.from(b.children) as HTMLElement[]) {
+        const m = getComputedStyle(el);
+        free -= parseFloat(m.marginTop) + parseFloat(m.marginBottom);
+        if (el !== p) free -= el.offsetHeight;
+      }
+      const lh = parseFloat(getComputedStyle(p).lineHeight) || 20;
+      const lines = Math.max(1, Math.min(3, Math.floor((free + 1) / lh)));
+      p.style.setProperty("-webkit-line-clamp", String(lines));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    if (box.current) ro.observe(box.current);
+    if (head.current) ro.observe(head.current);
+    return () => ro.disconnect();
+  }, [current.slug, current.description, size]);
 
   useGSAP(
     () => {
@@ -65,10 +100,10 @@ export default function ArcCarousel({ projects }: { projects: Project[] }) {
       className="relative"
       style={{ height: `${n * 55 + 60}svh` }}
     >
-      <div className="sticky top-0 h-svh overflow-hidden px-4 pt-24 lg:px-10 lg:pt-28">
-        <div className="flex items-start justify-between">
-          <h2 className="font-display text-4xl font-bold tracking-tight lg:text-6xl">{t.projects.all}</h2>
-          <span className="label text-stone">
+      <div ref={stage} className="sticky top-0 h-svh overflow-hidden px-4 pt-24 lg:px-10 lg:pt-28">
+        <div ref={head} className="relative z-10 flex items-start justify-between gap-4">
+          <h2 className="font-display text-4xl leading-none font-bold tracking-tight lg:text-6xl">{t.projects.all}</h2>
+          <span className="label whitespace-nowrap text-stone">
             ({pad(active + 1)} / {pad(n)})
           </span>
         </div>
@@ -122,16 +157,21 @@ export default function ArcCarousel({ projects }: { projects: Project[] }) {
         {/* Details of the centered project */}
         <div
           key={current.slug}
+          ref={box}
           // Spans from under the cards to the bottom of the screen; the description
-          // shrinks (clamped) so the buttons always stay visible.
+          // gets as many whole lines as fit (see `fit`) so the buttons always stay visible.
           className="absolute inset-x-0 bottom-4 mx-auto flex max-w-md animate-fade-up flex-col items-center px-4 text-center lg:bottom-6"
           style={{ top: `calc(${TOP} + ${details}px)` }}
         >
-          <p className="label text-stone">
+          <p className="label shrink-0 text-stone">
             ({t.projects.project} {pad(active + 1)}) · {current.year}
           </p>
-          <h3 className="mt-2 font-display text-3xl font-bold tracking-tight lg:text-4xl">{current.title}</h3>
-          <p className="mt-2 line-clamp-3 min-h-0 shrink overflow-hidden text-sm text-cream/85">{current.description}</p>
+          <h3 className="mt-2 shrink-0 font-display text-3xl font-bold tracking-tight lg:text-4xl">{current.title}</h3>
+          <p
+            ref={desc}
+            className="mt-2 min-h-0 overflow-hidden text-sm text-cream/85"
+            style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 3 }}
+          >{current.description}</p>
           <ul className="mt-3 flex shrink-0 flex-wrap justify-center gap-2">
             {current.tags.map((t) => (
               <li key={t} className="rounded-full bg-violet/15 px-2.5 py-0.5 font-mono text-[11px] text-violet-soft">
