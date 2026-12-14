@@ -134,36 +134,48 @@ export default function FeaturedWork({ projects }: { projects: Project[] }) {
             ))}
           </ol>
 
-          <div key={current.slug} className="animate-fade-up lg:max-w-xs lg:text-right">
-            {/* Mobile: the list of names is hidden, so show the current title here */}
-            <h3 className="mb-2 font-display text-4xl font-bold tracking-tight lg:hidden">{current.title}</h3>
-            <p className="text-sm text-cream/90">{current.description}</p>
-            <p className="label mt-3 text-stone">
-              {current.year} · {current.tags.join(" · ")}
-            </p>
-            <div className="mt-5 flex flex-wrap gap-2 lg:justify-end [&>*]:whitespace-nowrap">
-              <a
-                href={current.github}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-cursor={t.cursor.code}
-                className="btn-text rounded-full border border-ink-3 px-4 py-2 hover:border-violet"
+          {/* Every project's details sit stacked in the same grid cell (only the current one
+              shows), so the block is always as tall as the longest one: the ring and window
+              above don't jump up and down when the project changes. */}
+          <div className="grid lg:max-w-xs">
+            {projects.map((p, i) => (
+              <div
+                key={p.slug}
+                aria-hidden={i !== active}
+                inert={i !== active}
+                className={`[grid-area:1/1] lg:text-right ${i === active ? "animate-fade-up" : "invisible"}`}
               >
-                {t.projects.github}
-              </a>
-              <VideoButton project={current} />
-              {current.demo && (
-              <a
-                href={current.demo}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-cursor={t.cursor.live}
-                className="btn-text rounded-full bg-violet-bright px-4 py-2 text-on-accent"
-              >
-                {t.projects.visit}
-              </a>
-              )}
-            </div>
+                {/* Mobile: the list of names is hidden, so show the current title here */}
+                <h3 className="mb-2 font-display text-4xl font-bold tracking-tight lg:hidden">{p.title}</h3>
+                <p className="text-sm text-cream/90">{p.description}</p>
+                <p className="label mt-3 text-stone">
+                  {p.year} · {p.tags.join(" · ")}
+                </p>
+                <div className="mt-5 flex flex-wrap gap-2 lg:justify-end [&>*]:whitespace-nowrap">
+                  <a
+                    href={p.github}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-cursor={t.cursor.code}
+                    className="btn-text rounded-full border border-ink-3 px-4 py-2 hover:border-violet"
+                  >
+                    {t.projects.github}
+                  </a>
+                  <VideoButton project={p} />
+                  {p.demo && (
+                    <a
+                      href={p.demo}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-cursor={t.cursor.live}
+                      className="btn-text rounded-full bg-violet-bright px-4 py-2 text-on-accent"
+                    >
+                      {t.projects.visit}
+                    </a>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
