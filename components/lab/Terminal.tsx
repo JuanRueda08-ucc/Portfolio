@@ -25,13 +25,16 @@ const A = ({ href, children }: { href: string; children: ReactNode }) => (
 const COMMANDS: Record<string, { help: string; run: (args: string[]) => ReactNode[] | "clear" }> = {
   help: {
     help: "list commands",
-    run: () =>
-      Object.entries(COMMANDS).map(([name, c]) => (
+    run: () => {
+      // Column as wide as the longest command plus two spaces, so none touches its description.
+      const width = Math.max(...Object.keys(COMMANDS).map((name) => name.length)) + 2;
+      return Object.entries(COMMANDS).map(([name, c]) => (
         <span key={name}>
-          <span className="text-violet-soft">{name.padEnd(10, " ")}</span>
+          <span className="text-violet-soft">{name.padEnd(width, " ")}</span>
           {c.help}
         </span>
-      )),
+      ));
+    },
   },
   whoami: {
     help: "who is this guy?",
@@ -175,7 +178,10 @@ export default function Terminal() {
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
-          className="min-w-0 flex-1 bg-transparent text-cream caret-violet-bright outline-none"
+          className="min-w-0 flex-1 bg-transparent text-cream caret-violet-bright"
+          // Plain terminal line: no focus box (the global :focus-visible ring would win over
+          // a utility class); the blinking caret already shows where you type.
+          style={{ outline: "none", border: 0, padding: 0 }}
         />
       </label>
     </div>
